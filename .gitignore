@@ -159,6 +159,10 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# Never let a copy of the secrets slip in
+.env*
+!.env.example
+
 # Local deployment records and private overrides
 /docs/private-*/
 /deploy/private-*/
