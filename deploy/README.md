@@ -1,0 +1,23 @@
+# Optional proxy settings
+
+For direct connections, leave the proxy fields empty. Configure only the
+services you need in a local `.env` file. Keep credentials and deployment
+settings outside version control.
+
+## Episode audio
+
+`MEDIA_PROXY` accepts an HTTP proxy URL. The media client uses CONNECT for
+HTTPS sources. Choose `fallback` for direct access first, `always` for proxy
+access first or `off` to disable the proxy without deleting the URL.
+Use `MEDIA_PROXY_PROBE_URL` to select a suitable connectivity check.
+
+## Optional Compose profile
+
+The `proxy` profile provides a generic SSH forwarding helper. Set `TUNNEL_HOST`,
+`TUNNEL_USER`, `TUNNEL_REMOTE` (destination host and port) and `TUNNEL_KEYS_DIR`.
+The key directory must contain a dedicated `tunnel_key` and a verified
+`known_hosts` file. Restrict key access to the required forwarding destination.
+The helper uses SSH port 22 unless `TUNNEL_PORT` is set. Its internal
+listening port is configurable with `TUNNEL_LISTEN_PORT`.
+
+Keep the proxy private. The application does not need a publicly exposed port.

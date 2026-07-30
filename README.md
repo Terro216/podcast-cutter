@@ -49,6 +49,8 @@ Copy `.env.example` to `.env` and fill in the required values below.
 | `DATA_DIR`            | no       | Database and log files (`/data` in Docker)|
 | `LOG_RETENTION_DAYS`  | no       | Journal retention, 0 keeps everything (90)|
 | `ADMIN_IDS`           | no       | Telegram ids allowed to run `/stats`     |
+| `MEDIA_PROXY`         | no       | Proxy for audio fetches; empty = direct  |
+| `MEDIA_PROXY_MODE`    | no       | `fallback` (default), `always` or `off`  |
 
 Missing or malformed values fail at startup with a message naming the variable,
 rather than surfacing later as a confusing runtime error.
@@ -166,6 +168,14 @@ ignore them and render the default style, so they are decoration, never meaning.
 The output container follows the source codec (AAC lands in `.m4a`, not `.mp3`),
 and the result is verified with ffprobe before being sent, because ffmpeg can
 exit successfully having written an unplayable fragment.
+
+### Optional proxies
+
+`MEDIA_PROXY` applies to episode downloads. With `MEDIA_PROXY_MODE=fallback`,
+the bot tries a direct request first. Use `always` to try the proxy first
+or `off` to disable it. Podcast Index settings are independent.
+
+See [configuration examples](deploy/README.md).
 
 ## Sources
 

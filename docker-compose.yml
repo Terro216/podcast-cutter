@@ -19,5 +19,26 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Optional SSH helper. See deploy/README.md.
+  media-proxy:
+    profiles: ["proxy"]
+    build:
+      context: ./deploy/tunnel
+    container_name: podcast-cutter-tunnel
+    restart: unless-stopped
+    environment:
+      TUNNEL_HOST: ${TUNNEL_HOST:-}
+      TUNNEL_PORT: ${TUNNEL_PORT:-22}
+      TUNNEL_USER: ${TUNNEL_USER:-}
+      TUNNEL_REMOTE: ${TUNNEL_REMOTE:-}
+      TUNNEL_LISTEN_PORT: ${TUNNEL_LISTEN_PORT:-3128}
+    volumes:
+      - ${TUNNEL_KEYS_DIR:-./private/ssh}:/keys:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   podcast-data:
