@@ -467,9 +467,25 @@ Set `HF_HOME` to a persistent directory to reuse model downloads.
 
 ## 16. In progress: the baskets
 
-Step 2 of §11. The apparatus is built, tested and green; what it does not yet
-have is an answer key, because the answer key has to be written *from* the
-reference transcripts and those take a night to produce.
+Step 2 of §11. The apparatus is built and green and **all sixteen transcript
+fixtures exist** — eight episodes × `base` and `large-v3`. What is missing is
+the answer key: the queries themselves, which have to be written *from* the
+reference transcripts and spot-verified by ear.
+
+What the fixtures already say, before a single query is written:
+
+| | reference (`large-v3`) | asr (`base`) |
+| --- | --- | --- |
+| utterances | 371–1672 | 354–1325 |
+| words | within 1% of each other, every episode | |
+| quarantined | **0 in all eight** | 17, 9, 2, 1 in four of them |
+
+The word counts landing within a percent is the reassuring part: both models
+hear the same *amount* of speech, and the whole difference is in what they
+wrote and how they cut it. The quarantine column is the interesting part —
+every decoding loop and «бззззз» artifact belongs to `base`, so the defect
+below is a property of what ships, invisible in the reference, and therefore
+something the gap between the two runs will price directly.
 
 ### The design decision that changed the shape
 
