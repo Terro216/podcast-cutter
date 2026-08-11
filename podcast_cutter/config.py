@@ -120,6 +120,8 @@ class Settings:
     # --- media proxy ------------------------------------------------------
     #: Optional HTTP proxy for episode media. FFmpeg uses CONNECT for HTTPS.
     media_proxy: str = ""
+    #: Independent proxy for Telegram polling and sending. Empty means direct.
+    telegram_proxy: str = ""
     #: See :data:`PROXY_MODES`.
     media_proxy_mode: str = PROXY_MODE_FALLBACK
     media_proxy_probe_url: str = DEFAULT_PROXY_PROBE_URL
@@ -181,6 +183,13 @@ class Settings:
             raise ConfigError(
                 f"MEDIA_PROXY_MODE must be one of {', '.join(PROXY_MODES)}, "
                 f"got {self.media_proxy_mode!r}."
+            )
+        if self.telegram_proxy and not self.telegram_proxy.startswith(
+            ("http://", "https://", "socks5://")
+        ):
+            raise ConfigError(
+                "TELEGRAM_PROXY must be an http://, https:// or socks5:// URL, "
+                f"got {self.telegram_proxy!r}."
             )
         if self.media_proxy and not self.media_proxy.startswith("http://"):
             raise ConfigError(
@@ -310,6 +319,7 @@ def load_settings() -> Settings:
         asr_backend=(_env("ASR_BACKEND") or Settings.asr_backend).lower(),
         asr_model=_env("ASR_MODEL") or Settings.asr_model,
         asr_threads=_positive_int("ASR_THREADS", Settings.asr_threads),
+        telegram_proxy=_env("TELEGRAM_PROXY").rstrip("/"),
         media_proxy=_env("MEDIA_PROXY").rstrip("/"),
         media_proxy_mode=(
             _env("MEDIA_PROXY_MODE") or Settings.media_proxy_mode

@@ -58,6 +58,7 @@ Copy `.env.example` to `.env` and fill in the required values below.
 | `DATA_DIR`            | no       | Database and log files (`/data` in Docker)|
 | `LOG_RETENTION_DAYS`  | no       | Journal retention, 0 keeps everything (90)|
 | `ADMIN_IDS`           | no       | Telegram ids allowed to run `/stats`     |
+| `TELEGRAM_PROXY`      | no       | Proxy for the Bot API; empty = direct    |
 | `MEDIA_PROXY`         | no       | Proxy for audio fetches; empty = direct  |
 | `MEDIA_PROXY_MODE`    | no       | `fallback` (default), `always` or `off`  |
 
@@ -256,6 +257,9 @@ can advertise a file of any length.
 `MEDIA_PROXY` applies to episode downloads. With `MEDIA_PROXY_MODE=fallback`,
 the bot tries a direct request first. Use `always` to try the proxy first
 or `off` to disable it. Podcast Index settings are independent.
+
+`TELEGRAM_PROXY` applies to both polling and sending. Leave it empty for
+direct access. If set, it must be reachable for the bot to start.
 
 See [configuration examples](deploy/README.md).
 
