@@ -195,8 +195,8 @@ choose a delivery format. Include a search with no matching moment.
 
 0. ~~Scheme validation, `-protocol_whitelist`, redirect checking and a source
    duration ceiling.~~ **Done** — see §14.
-1. Transcription on `base`, cache in SQLite, FTS5 — minimal working search.
-   **In progress** — §15.
+1. ~~Transcription on `base`, cache in SQLite, FTS5 — minimal working search.~~
+   **Done** — §15.
 2. RU/EN baskets and the pytest runner. **Before** tuning.
 3. Embeddings on top, negatives, LLM judge.
 4. SpeechKit as the second backend, and the comparison table.
@@ -459,5 +459,3 @@ Set `HF_HOME` to a persistent directory to reuse model downloads.
   `proteins`, and pymorphy3 is a Russian dictionary. FTS5 has `porter`, but a
   tokenizer is per table, so this is another column or another table. Left
   until the baskets say how much it actually costs.
-- Deploy, which means a much larger image: faster-whisper pulls ctranslate2,
-  onnxruntime, av, tokenizers and numpy.
