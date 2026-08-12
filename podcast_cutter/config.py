@@ -111,6 +111,9 @@ class Settings:
     #: Select a recognition model appropriate for the available hardware.
     asr_model: str = "base"
     asr_threads: int = 8
+    #: Directory holding the converted sentence-embedding model. Empty means
+    #: dense search is off and search stays exactly lexical.
+    embed_model_dir: str = ""
     #: Allow time for full-length episode recognition.
     transcribe_timeout: float = 3600.0
 
@@ -341,6 +344,7 @@ def load_settings() -> Settings:
         asr_backend=(_env("ASR_BACKEND") or Settings.asr_backend).lower(),
         asr_model=_env("ASR_MODEL") or Settings.asr_model,
         asr_threads=_positive_int("ASR_THREADS", Settings.asr_threads),
+        embed_model_dir=_env("EMBED_MODEL_DIR"),
         telegram_proxy=_env("TELEGRAM_PROXY").rstrip("/"),
         media_proxy=_env("MEDIA_PROXY").rstrip("/"),
         media_proxy_mode=(
