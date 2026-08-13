@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly podcast-cutter restic maintenance
+
+[Timer]
+OnCalendar=Sun *-*-* 02:00:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+Unit=podcast-cutter-backup-weekly.service
+
+[Install]
+WantedBy=timers.target

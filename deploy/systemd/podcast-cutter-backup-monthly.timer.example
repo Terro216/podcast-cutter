@@ -1,0 +1,11 @@
+[Unit]
+Description=Monthly podcast-cutter full check and restore drill
+
+[Timer]
+OnCalendar=*-*-01 03:00:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+Unit=podcast-cutter-backup-monthly.service
+
+[Install]
+WantedBy=timers.target
