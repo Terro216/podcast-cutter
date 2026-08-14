@@ -111,22 +111,42 @@ CI and count as engineering quality, not as a slide.
 
 ---
 
-## 6. Shareable clips: the video note
+## 6. Done: shareable clips, the video note
 
 Emotion, cheaply, and every note posted in someone else's chat advertises the
-bot.
+bot. **Shipped**: a third delivery format on the clip editor, four skins on a
+button, subtitles burned in from the transcript when one exists.
 
 **Telegram constraints that drive the design:** a video note is a square MPEG4
 **of at most one minute**, and **cannot be sent by URL** — upload only. So
-server-side rendering is mandatory, and clips longer than 60 s cannot be notes;
-they need an ordinary square video or an offer to trim.
+server-side rendering is mandatory, and clips longer than 60 s cannot be notes.
+Between one and five minutes the same render goes out as an ordinary square
+video with the attribution in its caption (`sendVideoNote` has no caption
+parameter at all, so for a note the attribution lives on the result screen);
+past five minutes the cut button refuses before any work is spent — encode
+time and upload size both scale with length, and the busiest skin measures
+~3.3 MB a minute.
 
-**Skins** are overlays on the visualiser: `drawbox` for the frame, a PNG skin,
-`drawtext` in the right face. Four presets on a button — Winamp, WMP-ish,
-oscilloscope, plain cover art. Subtitles come from the same transcript, which
-ties the two headline features into one story and one very good demo shot.
+**Skins** are overlays on the visualiser — a title, the time span, a progress
+strip slid across by `overlay`'s `t` expression. Four presets on a button:
+bars, spectrum, oscilloscope, cover art. Everything textual reaches ffmpeg
+through files (`textfile=`, an `.ass` script), never inline in the graph,
+because episode titles contain every character that is an operator to the
+graph parser. Subtitles come from the same transcript the search runs on —
+and pass the same quarantine, because a decoder loop kept out of the index
+has no business burned into a video. An episode nobody has searched gets no
+subtitles rather than a transcription: minutes of CPU for a caption is the
+wrong trade until someone asks for the words.
 
-Rendering is an encode, not a stream copy: it belongs in the queue (§7).
+**Found on the way: a corrupt cover image does not fail the render, it hangs
+it.** ffmpeg 7.1.5 given an undecodable second input prints `Invalid data`
+and then sits until the timeout. So artwork is
+test-decoded (one frame to `null`, `-map 0:v:0` so a video stream is
+mandatory) before it is allowed near a render, and a render that still fails
+quickly with artwork is retried once without it. Artwork is decoration: it
+may be dropped, it may never cost the clip.
+
+Rendering shares the cut job slot, since the renderer needs the selected audio.
 
 ---
 
@@ -219,7 +239,10 @@ choose a delivery format. Include a search with no matching moment.
    without which the cloud path stays an operator's manual choice.
 5. ~~Queues, limits, source ceiling, backups.~~ **Done** — §7 is closed but
    for an ETA and LRU eviction; backup instructions are available (§8, `docs/backup-policy.md`).
-6. Video notes with presets and subtitles.
+6. ~~Video notes with presets and subtitles.~~ **Done** — §6: four skins,
+   subtitles from the warmed transcript, notes up to a minute and square
+   video up to five, rendered in the cut pool by decision rather than by
+   default.
 7. CI, public repo, `src_` links seeded.
 
 The video note is tempting to pull forward — it is fast and it is the wow. But
