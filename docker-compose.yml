@@ -64,7 +64,7 @@ services:
     environment:
       - TZ=${TZ:-UTC}
     volumes:
-      - podcast-data:/sources/data:ro
+      - podcast-data:/sources/data:rw
       - ${BACKUP_STAGE:-./private/backups}:/backup
       # rclone needs write access to refresh its credentials.
       - ${BACKUP_RCLONE_DIR:-./private/rclone}:/config/rclone

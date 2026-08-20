@@ -21,6 +21,8 @@ python-telegram-bot = { extras = [
 # directly for the Podcast Index client and episode downloads.
 httpx = ">=0.27,<1.0"
 python-dotenv = "^1.0.1"
+# DB-API-compatible bindings with statically linked SQLCipher.
+sqlcipher3 = "^0.6.2"
 # Speech recognition, for finding a moment by what was said rather than by
 # timestamp. The local backend runs on the CPU using CTranslate2.
 # The model weights are *not* vendored — they land on the /data volume at first

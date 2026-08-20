@@ -5,8 +5,9 @@ in an encrypted restic repository. The database holds profiles, recent
 episodes, the event journal, jobs and transcripts. Manage model weights,
 audio caches and custom video assets separately.
 
-Use a consistent SQLite snapshot for a running database.
-The backup includes configuration and requires an encrypted repository.
+The backup uses a SQLCipher export and verifies database integrity.
+Keep the database key with the corresponding database. The complete
+configuration, including that key, is stored inside the encrypted snapshot.
 
 ## Configuration
 
