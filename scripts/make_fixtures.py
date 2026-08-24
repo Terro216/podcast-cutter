@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import os
 import sys
 import time
 from pathlib import Path
@@ -179,7 +180,14 @@ async def main(argv: list[str]) -> int:
     parser.add_argument(
         "--fixtures",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "evals" / "fixtures",
+        default=Path(
+            os.environ.get(
+                "EVAL_FIXTURES_DIR",
+                Path(__file__).resolve().parent.parent
+                / "private"
+                / "eval-fixtures",
+            )
+        ),
     )
     parser.add_argument("--work", type=Path, default=Path("/tmp/basket-fixtures"))
     args = parser.parse_args(argv)
@@ -192,8 +200,6 @@ async def main(argv: list[str]) -> int:
     settings = Settings(bot_token="x", api_key="x", api_secret="x", data_dir=args.work)
     proxy = MediaProxy(settings)
     if args.backend == "speechkit":
-        import os
-
         from podcast_cutter.asr import SpeechKit
 
         recognizer = SpeechKit(

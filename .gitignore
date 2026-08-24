@@ -167,6 +167,10 @@ cython_debug/
 .env*
 !.env.example
 
+# Local evaluation transcripts contain full third-party speech. Keep them for
+# repeatable operator-side quality checks, but never publish them in Git.
+/private/
+
 # Local deployment records and private overrides
 /docs/private-*/
 /deploy/private-*/
@@ -174,4 +178,3 @@ cython_debug/
 /PROMPT*.md
 /deploy/systemd/*.service
 /deploy/systemd/*.timer
-/private/
