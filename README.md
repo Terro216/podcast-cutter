@@ -474,6 +474,13 @@ direct access. If set, it must be reachable for the bot to start.
 
 See [configuration examples](deploy/README.md).
 
+### Polling health
+
+The bot preserves pending updates on startup. The health check tracks
+both the event loop and successful polling, including empty responses.
+If polling stalls for 180 seconds, the next heartbeat stops the process
+so Docker can restart it.
+
 ## Sources
 
 - https://core.telegram.org/bots
