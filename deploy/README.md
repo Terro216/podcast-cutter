@@ -11,6 +11,12 @@ HTTPS sources. Choose `fallback` for direct access first, `always` for proxy
 access first or `off` to disable the proxy without deleting the URL.
 Use `MEDIA_PROXY_PROBE_URL` to select a suitable connectivity check.
 
+## Telegram
+
+`TELEGRAM_PROXY` applies to all Telegram API requests, including polling.
+Media fallback settings do not affect it. A configured Telegram proxy
+must be available for the bot to run.
+
 ## Optional Compose profile
 
 The `proxy` profile provides a generic SSH forwarding helper. Set `TUNNEL_HOST`,
