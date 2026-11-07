@@ -1,5 +1,7 @@
 services:
   podcast-cutter:
+    image: ${PODCAST_CUTTER_IMAGE:-podcast-cutter-podcast-cutter}
+    pull_policy: never
     build:
       context: .
       dockerfile: Dockerfile
@@ -67,9 +69,13 @@ services:
 
   # Optional SSH helper. See deploy/README.md.
   media-proxy:
+    image: ${TUNNEL_IMAGE:-podcast-cutter-media-proxy}
+    pull_policy: never
     profiles: ["proxy"]
     build:
       context: ./deploy/tunnel
+      args:
+        SSH_KEY_ALIAS: ${TUNNEL_HOST_ALIAS:-}
     container_name: podcast-cutter-tunnel
     restart: unless-stopped
     environment:

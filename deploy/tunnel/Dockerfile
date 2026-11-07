@@ -1,5 +1,8 @@
 FROM alpine:3.20
 
+ARG SSH_KEY_ALIAS
+ENV TUNNEL_HOST_ALIAS=${SSH_KEY_ALIAS}
+
 RUN apk add --no-cache autossh openssh-client
 
 COPY entrypoint.sh /entrypoint.sh

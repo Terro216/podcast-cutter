@@ -3,6 +3,14 @@
 set -eu
 
 : "${TUNNEL_HOST:?TUNNEL_HOST is required}"
+# Accept only a literal hostname/address, never SSH syntax or shell fragments.
+[ "${#TUNNEL_HOST}" -le 253 ] || exit 64
+case "$TUNNEL_HOST" in ''|*[!A-Za-z0-9.-]*|.*|*.) exit 64;; esac
+old_ifs=$IFS; IFS=.; set -- $TUNNEL_HOST; IFS=$old_ifs
+for label do
+    [ "${#label}" -le 63 ] || exit 64
+    case "$label" in ''|-*|*-) exit 64;; esac
+done
 TUNNEL_PORT="${TUNNEL_PORT:-22}"
 : "${TUNNEL_USER:?TUNNEL_USER is required}"
 : "${TUNNEL_REMOTE:?TUNNEL_REMOTE is required}"
@@ -37,6 +45,7 @@ install -m 600 "$KNOWN_HOSTS" /tmp/ssh/known_hosts
 #      a connected session with no tunnel behind it.
 exec autossh -M 0 -N -T \
     -i /tmp/ssh/key \
+    -o HostKeyAlias="${TUNNEL_HOST_ALIAS:-$TUNNEL_HOST}" -o CheckHostIP=no -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519 \
     -p "$TUNNEL_PORT" \
     -L "0.0.0.0:${TUNNEL_LISTEN_PORT}:${TUNNEL_REMOTE}" \
     -o GatewayPorts=yes \
