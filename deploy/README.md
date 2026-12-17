@@ -13,9 +13,20 @@ Use `MEDIA_PROXY_PROBE_URL` to select a suitable connectivity check.
 
 ## Telegram
 
-`TELEGRAM_PROXY` applies to all Telegram API requests, including polling.
-Media fallback settings do not affect it. A configured Telegram proxy
-must be available for the bot to run.
+The default `cloud` profile uses Telegram’s public Bot API. A configured
+`TELEGRAM_PROXY` must be available for the bot to run.
+
+For a self-hosted Bot API, set `TELEGRAM_API_PROFILE=private` and supply
+`TELEGRAM_API_ORIGIN` as a trusted HTTP(S) origin with an optional port.
+Exclude credentials, paths and query strings. The selected server receives
+the token. Use HTTPS or an isolated private network. Both polling and
+ordinary requests use this origin directly, including file downloads.
+The server must serve relative file paths over HTTP. The client does
+not follow redirects or switch servers on failure.
+
+Before switching an existing bot, stop its receiver, check for pending
+updates and follow [Telegram’s migration instructions](https://core.telegram.org/bots/api#logout).
+Run one receiver per token. Changing a setting alone does not migrate a session.
 
 ## Optional Compose profile
 

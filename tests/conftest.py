@@ -8,6 +8,7 @@ than through the Telegram API.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -114,6 +115,7 @@ class FakeQuery:
     def __init__(self, data: str, message: FakeMessage):
         self.data = data
         self.message = message
+        self.id = uuid4().hex
         self.answered = False
 
     async def answer(self, *args, **kwargs):

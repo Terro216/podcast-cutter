@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
-from telegram.error import NetworkError, TimedOut
+from telegram.error import NetworkError, TelegramError, TimedOut
 from telegram.request import HTTPXRequest
 
 from podcast_cutter import app, polling
@@ -126,9 +126,12 @@ async def test_watchdog_restarts_stuck_polling_but_respects_shutdown(
             assert settings.heartbeat_path.exists()
 
 
-@pytest.mark.parametrize("telegram_proxy", ["", "http://proxy.test:3128"])
+@pytest.mark.parametrize(
+    "profile,telegram_proxy",
+    [("cloud", ""), ("cloud", "http://proxy.test:3128"), ("private", "http://proxy.test:3128")],
+)
 def test_real_startup_answers_an_update_that_was_waiting_before_restart(
-    tmp_path, monkeypatch, telegram_proxy
+    tmp_path, monkeypatch, profile, telegram_proxy
 ):
     """Exercise run_polling, startup, the real /help handler and shutdown offline.
 
@@ -150,6 +153,9 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
     application = None
 
     async def respond(request):
+        expected_host = "api.test" if profile == "private" else "api.telegram.org"
+        assert request.url.host == expected_host
+        assert request.url.path.startswith("/bot123:fake/")
         method = request.url.path.rsplit("/", 1)[-1]
         params = parse_qs(request.content.decode())
         result = True
@@ -180,6 +186,7 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
     settings = Settings(
         bot_token="123:fake", api_key="k", api_secret="s", data_dir=tmp_path,
         work_dir=tmp_path / "work", asr_enabled=False, telegram_proxy=telegram_proxy,
+        telegram_api_profile=profile, telegram_api_origin="http://api.test:8888/",
     )
     monkeypatch.setattr(app, "load_settings", lambda: settings)
     monkeypatch.setattr(app, "configure_logging", lambda: None)
@@ -192,6 +199,17 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
     def build_and_bound_shutdown(settings):
         nonlocal application
         application = build(settings)
+        expected_proxy = (telegram_proxy or None) if profile == "cloud" else None
+        polling_request = application.bot_data["polling_request"]
+        for transport in (application.bot.request, polling_request):
+            assert transport._client_kwargs["proxy"] == expected_proxy
+            assert transport._client_kwargs["trust_env"] is False
+            assert transport._client_kwargs["follow_redirects"] is False
+        origin = (
+            "http://api.test:8888" if profile == "private" else "https://api.telegram.org"
+        )
+        assert application.bot.base_url == origin + "/bot123:fake"
+        assert application.bot.base_file_url == origin + "/file/bot123:fake"
         loop.call_later(3, application.stop_running)
         return application
 
@@ -207,3 +225,40 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
     assert len(replies) == 1
     assert settings.polling_heartbeat_path.exists()
     assert not pending
+
+
+async def test_redirect_is_sanitized_and_does_not_refresh_health(tmp_path, monkeypatch):
+    seen = []
+
+    def redirect(request):
+        seen.append(request.url.host)
+        return httpx.Response(307, headers={"Location": "http://unexpected.test/"})
+
+    mock_telegram(monkeypatch, redirect)
+    marker = tmp_path / "polling"
+    async with PollingRequest(marker) as request:
+        with pytest.raises(NetworkError, match="redirect") as exc:
+            await request.post(POLL_URL, None)
+    assert "123:fake" not in str(exc.value)
+    assert seen == ["api.telegram.org"]
+    assert not marker.exists()
+
+
+async def test_error_body_cannot_expose_token(tmp_path, monkeypatch):
+    token = "12345:" + "s" * 32
+    mock_telegram(monkeypatch, lambda req: httpx.Response(
+        400, json={"ok": False, "description": f"bad request to /bot{token}/getUpdates"}
+    ))
+    async with PollingRequest(tmp_path / "polling") as request:
+        with pytest.raises(NetworkError) as exc:
+            await request.post(POLL_URL, None)
+    assert token not in str(exc.value)
+
+
+async def test_invalid_success_body_does_not_refresh_marker(tmp_path, monkeypatch):
+    mock_telegram(monkeypatch, lambda req: httpx.Response(200, content=b"not JSON"))
+    marker = tmp_path / "polling"
+    async with PollingRequest(marker) as request:
+        with pytest.raises(TelegramError):
+            await request.post(POLL_URL, None)
+    assert not marker.exists()

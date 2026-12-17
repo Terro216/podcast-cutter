@@ -1,6 +1,6 @@
 # Podcast Cutter Privacy Policy
 
-Version: 2026-08-18
+Version: 2026-12-12
 
 This Policy describes data processed by the Telegram bot
 `@podcast_cutter_bot`, operated as an independent software project. Privacy
@@ -17,10 +17,16 @@ The Service may receive or store:
 - operational events such as action, outcome, episode, timing and output size;
 - a pending transcription job, including user/chat id, episode metadata and
   media URL;
-- user requests in memory while they are being handled.
+- incoming Telegram updates, which can include search text, identifiers and
+  attachment metadata, in a delivery queue on disk.
 
-Raw podcast, person and transcript-search phrases are not written to the
-operational journal. The Service does not intentionally request a phone number,
+The application does not put raw search phrases in its operational journal.
+The delivery queue is stored separately so requests survive restarts.
+Access to this local directory is restricted. It is outside the SQLCipher
+database and excluded from backups. Acknowledged updates can remain in the
+binary log until compaction. Profile deletion does not rewrite this log.
+
+The Service does not intentionally request a phone number,
 email address, contacts, precise location, payment data or Telegram password.
 
 Podcast transcripts are indexed by source audio rather than by user and may be
@@ -59,7 +65,9 @@ not submit sensitive search text if this transfer is unacceptable to you.
 - operational journal: up to 90 days by default;
 - language, Terms acceptance and recent episodes: up to 365 days after the
   profile was last updated by default;
-- temporary downloaded media: deleted when the job ends;
+- temporary audio downloads are removed when the job ends. The separate Bot API
+  media cache is in memory. Every 15 minutes it removes completed files over
+  a day old.
 - transcripts: retained until removed by the Operator, a rights request,
   policy change or termination of the Service;
 - encrypted backups: deleted through the configured rotation, currently up to
@@ -105,7 +113,7 @@ appropriate, a new Terms version requiring acceptance.
 
 # Политика конфиденциальности Podcast Cutter
 
-Версия: 2026-08-18
+Версия: 2026-12-12
 
 Политика описывает обработку данных независимым программным проектом —
 Telegram-ботом `@podcast_cutter_bot`. Контакт по конфиденциальности и правам:
@@ -122,10 +130,16 @@ Telegram-ботом `@podcast_cutter_bot`. Контакт по конфиден�
 - служебные события: действие, результат, эпизод, длительность обработки и
   размер результата;
 - ожидающее задание расшифровки с Telegram/chat ID, метаданными и URL медиа;
-- запрос пользователя в оперативной памяти на время обработки.
+- входящие обновления Telegram, включая возможный текст запроса, идентификаторы
+  и сведения о вложениях, в очереди доставки на диске.
 
-Исходные поисковые фразы по подкастам, людям и расшифровкам не записываются в
-служебный журнал. Сервис намеренно не запрашивает номер телефона, email,
+Приложение не записывает исходные поисковые фразы в служебный журнал.
+Очередь доставки хранится отдельно для восстановления после перезапуска. Доступ к каталогу ограничен. На очередь не распространяется
+шифрование базы SQLCipher, в резервные копии она не входит. Подтверждённые
+записи могут сохраняться в бинарном журнале до его уплотнения. Удаление
+профиля не переписывает этот журнал.
+
+Сервис намеренно не запрашивает номер телефона, email,
 контакты, точную геолокацию, платёжные данные или пароль Telegram.
 
 Расшифровки индексируются по исходному аудио, а не по пользователю, и могут
@@ -165,7 +179,8 @@ Telegram-ботом `@podcast_cutter_bot`. Контакт по конфиден�
 - служебный журнал: по умолчанию до 90 дней;
 - язык, принятие Условий и недавние эпизоды: по умолчанию до 365 дней после
   последнего обновления профиля;
-- временно загруженное медиа: удаляется после завершения задания;
+- временное аудио удаляется после завершения задания. Отдельный медиакеш Bot API
+  находится в памяти. Каждые 15 минут из него удаляются готовые файлы старше суток.
 - расшифровки: до удаления Оператором, по обращению о правах, при изменении
   политики или прекращении Сервиса;
 - зашифрованные резервные копии: в пределах настроенной ротации, сейчас до

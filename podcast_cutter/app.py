@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import time
 from logging.handlers import RotatingFileHandler
 
 from telegram import BotCommand, MenuButtonCommands, Update
-from telegram.error import TelegramError
+from telegram.error import InvalidToken, TelegramError
 from telegram.ext import (
     AIORateLimiter,
     Application,
@@ -32,10 +33,11 @@ from .asr import build_recognizer
 from .audio import ensure_ffmpeg_available
 from .config import Settings, load_settings
 from .embeddings import build_embedder
+from .errors import ConfigError
 from .handlers import PodcastCutterBot
 from .i18n import DEFAULT_LANGUAGE, LANGUAGES, bot_commands, t
 from .indexer import Indexer
-from .polling import POLLING_STALL_SECONDS, PollingRequest
+from .polling import POLLING_STALL_SECONDS, PollingRequest, TelegramRequest
 from .states import Screen
 from .store import Event, Store
 
@@ -44,8 +46,20 @@ logger = logging.getLogger(__name__)
 LOG_FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
 
 
+class TelegramLogFormatter(logging.Formatter):
+    """Redact tokens after formatting, including PTB bootstrap tracebacks."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return re.sub(
+            r"[0-9]+(?::|%3[aA])[A-Za-z0-9_-]{24,}", "[redacted]",
+            super().format(record),
+        )
+
+
 def configure_logging() -> None:
     logging.basicConfig(format=LOG_FORMAT, level=logging.INFO)
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(TelegramLogFormatter(LOG_FORMAT))
     # httpx logs a line per request, including every getUpdates poll.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("telegram.ext.Application").setLevel(logging.INFO)
@@ -66,7 +80,7 @@ def add_file_logging(settings: Settings) -> None:
             backupCount=settings.log_file_count,
             encoding="utf-8",
         )
-        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        handler.setFormatter(TelegramLogFormatter(LOG_FORMAT))
         logging.getLogger().addHandler(handler)
         logger.info("Logging to %s", settings.log_path)
     except OSError as exc:
@@ -367,11 +381,17 @@ def build_application(settings: Settings, store: Store | None = None) -> Applica
         store = Store(settings.database_path, key=settings.database_key)
         store.connect()
     bot = PodcastCutterBot(settings, client, store, build_indexer(settings, store))
-    polling = PollingRequest(settings.polling_heartbeat_path, settings.telegram_proxy)
+    private = settings.telegram_api_profile == "private"
+    origin = settings.telegram_origin
+    proxy = "" if private else settings.telegram_proxy
+    polling = PollingRequest(settings.polling_heartbeat_path, proxy)
 
     builder = (
         ApplicationBuilder()
         .token(settings.bot_token)
+        .base_url(origin + "/bot")
+        .base_file_url(origin + "/file/bot")
+        .request(TelegramRequest(proxy=proxy))
         .get_updates_request(polling)
         # Without this PTB processes updates strictly one at a time, and a
         # first-time transcription — minutes of work — freezes the bot for
@@ -386,11 +406,10 @@ def build_application(settings: Settings, store: Store | None = None) -> Applica
         .post_init(_on_startup)
         .post_shutdown(_on_shutdown)
     )
-    if settings.telegram_proxy:
-        # The dedicated polling transport above uses the same proxy. Both
-        # pools must be routed or the bot can answer but cannot hear.
-        builder = builder.proxy(settings.telegram_proxy)
-        logger.info("Talking to Telegram through %s", settings.telegram_proxy)
+    logger.info(
+        "Telegram API profile %s, CONNECT %s",
+        settings.telegram_api_profile, bool(proxy),
+    )
 
     application = builder.build()
     application.bot_data["api_client"] = client
@@ -414,9 +433,13 @@ def run() -> None:
     sweep_work_dir(settings)
 
     application = build_application(settings)
-    application.run_polling(
-        allowed_updates=Update.ALL_TYPES, drop_pending_updates=False
-    )
+    try:
+        application.run_polling(
+            allowed_updates=Update.ALL_TYPES, drop_pending_updates=False
+        )
+    except InvalidToken:
+        # PTB includes the token in this exception during initialization.
+        raise ConfigError("Telegram rejected the configured bot token.") from None
 
 
 __all__ = ["Screen", "build_application", "run"]

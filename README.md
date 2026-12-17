@@ -57,7 +57,7 @@ forms (`1h30m`). Ranges may be separated by `-`, `–`, `..` or `to`.
 ## Requirements
 
 - Python 3.10+
-- `ffmpeg` **and** `ffprobe` on `PATH`
+- FFmpeg 7.1 or later with HTTP `-max_redirects` support and both `ffmpeg` and `ffprobe` on `PATH`
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
 - Podcast Index API credentials: https://api.podcastindex.org/signup
 
@@ -93,7 +93,9 @@ Copy `.env.example` to `.env` and fill in the required values below.
 | `ASR_JOB_RETENTION_HOURS` | no   | Finished queue-row retention (24)         |
 | `USER_DATA_RETENTION_DAYS` | no  | Inactive profile/recents retention (365)  |
 | `ADMIN_IDS`           | no       | Telegram ids allowed to run `/stats`     |
-| `TELEGRAM_PROXY`      | no       | Proxy for the Bot API; empty = direct    |
+| `TELEGRAM_API_PROFILE` | no       | `cloud` (default) or `private` |
+| `TELEGRAM_API_ORIGIN` | private only | Trusted HTTP(S) origin for a self-hosted Bot API |
+| `TELEGRAM_PROXY`      | no       | Optional proxy for the cloud Bot API |
 | `MEDIA_PROXY`         | no       | Proxy for audio fetches; empty = direct  |
 | `MEDIA_PROXY_MODE`    | no       | `fallback` (default), `always` or `off`  |
 
@@ -469,8 +471,9 @@ can advertise a file of any length.
 the bot tries a direct request first. Use `always` to try the proxy first
 or `off` to disable it. Podcast Index settings are independent.
 
-`TELEGRAM_PROXY` applies to both polling and sending. Leave it empty for
-direct access. If set, it must be reachable for the bot to start.
+In the default cloud profile, `TELEGRAM_PROXY` applies to polling, sending
+and file downloads. The private profile uses the configured origin directly.
+Changing servers requires a planned handover of the bot session.
 
 See [configuration examples](deploy/README.md).
 

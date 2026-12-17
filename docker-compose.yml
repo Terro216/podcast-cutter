@@ -47,6 +47,8 @@ services:
       - SPEECHKIT_API_KEY
       - SPEECHKIT_FOLDER_ID
       - TELEGRAM_PROXY
+      - TELEGRAM_API_PROFILE
+      - TELEGRAM_API_ORIGIN
       - TERMS_VERSION
       - TZ
       - USER_DATA_RETENTION_DAYS
@@ -103,6 +105,8 @@ services:
     image: podcast-cutter-backup:restic-0.19.1-rclone-1.74.4
     env_file:
       - .env
+      - path: ./deploy/private-local/backup.defaults
+        required: false
     environment:
       - TZ=${TZ:-UTC}
     volumes:

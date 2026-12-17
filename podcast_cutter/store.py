@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import sqlite3 as stdlib_sqlite3
@@ -68,6 +69,8 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_at ON events (at);
 CREATE INDEX IF NOT EXISTS events_action_at ON events (action, at);
+CREATE UNIQUE INDEX IF NOT EXISTS events_clip_callback ON events (detail)
+    WHERE action = 'clip_callback';
 
 -- The user's chosen interface language. A row exists only after an explicit
 -- choice: auto-detection from Telegram's language_code is deliberately not
@@ -546,6 +549,18 @@ class Store:
     # ------------------------------------------------------------------
     # Journal
     # ------------------------------------------------------------------
+
+    async def claim_clip_callback(self, callback_id: str, user_id: int) -> bool:
+        """Claim this button press across restarts and independent Bot API queues."""
+        digest = hashlib.sha256(callback_id.encode()).hexdigest()
+        rows = await self._run(
+            """INSERT INTO events (at, user_id, action, detail)
+               VALUES (?, ?, 'clip_callback', ?)
+               ON CONFLICT(detail) WHERE action = 'clip_callback'
+               DO NOTHING RETURNING id""",
+            (time.time(), user_id, digest),
+        )
+        return bool(rows)
 
     async def record(self, event: Event) -> None:
         """Append to the journal. Never raises."""

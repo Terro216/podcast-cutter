@@ -23,6 +23,8 @@ def clean_env(monkeypatch):
         "MAX_CONCURRENT_JOBS",
         "WORK_DIR",
         "TELEGRAM_PROXY",
+        "TELEGRAM_API_PROFILE",
+        "TELEGRAM_API_ORIGIN",
         "PODCAST_BLOCKLIST",
         "TERMS_VERSION",
         "LEGAL_BASE_URL",
@@ -180,6 +182,42 @@ class TestSourceCeiling:
         assert not Settings(
             bot_token="t", api_key="k", api_secret="s"
         ).allow_private_sources
+
+
+class TestTelegramOrigin:
+    def test_cloud_is_fixed_even_with_private_settings(self, monkeypatch):
+        with_env(monkeypatch, TELEGRAM_API_ORIGIN="https://unused.test")
+        assert load_settings().telegram_origin == "https://api.telegram.org"
+
+    @pytest.mark.parametrize("origin", [
+        "http://api.test:8081", "https://private.test", "http://[::1]:8081",
+    ])
+    def test_private_origin(self, monkeypatch, origin):
+        with_env(
+            monkeypatch,
+            TELEGRAM_API_PROFILE="private",
+            TELEGRAM_API_ORIGIN=origin + "/",
+        )
+        assert load_settings().telegram_origin == origin
+
+    @pytest.mark.parametrize("origin", [
+        "", "api.test", "ftp://api.test", "http://api.test:0", "http://[::1",
+        "http://api.test:99999", "https://api.telegram.org", "http://api.test/bot",
+        "https://user:secret@api.test", "https://api.test?secret", "http://api.test#x",
+        "http://api.test//", "http://api.test\\evil", "http://api.test\n.evil",
+    ])
+    def test_invalid_private_origin_fails_closed(self, monkeypatch, origin):
+        with_env(
+            monkeypatch, TELEGRAM_API_PROFILE="private", TELEGRAM_API_ORIGIN=origin
+        )
+        with pytest.raises(ConfigError, match="TELEGRAM_API_ORIGIN") as exc:
+            load_settings()
+        assert "secret" not in str(exc.value)
+
+    def test_unknown_profile_is_rejected(self, monkeypatch):
+        with_env(monkeypatch, TELEGRAM_API_PROFILE="typo")
+        with pytest.raises(ConfigError, match="TELEGRAM_API_PROFILE"):
+            load_settings()
 
 
 class TestTelegramProxy:

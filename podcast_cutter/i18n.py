@@ -198,6 +198,9 @@ _EN = {
     "upload_rejected": (
         "I cut the audio but Telegram refused the upload. Try a shorter clip."
     ),
+    "upload_uncertain": (
+        "Telegram did not confirm delivery. Check this chat for the clip."
+    ),
     "cut_cancelled": "✂️ Cancelled — nothing was sent.",
     "full_episode_link": "Full episode",
     "btn_full_episode": "🎧 Open the full episode",
@@ -688,6 +691,9 @@ _RU = {
     "upload_rejected": (
         "Аудио я вырезал, но Telegram отказался его принимать. "
         "Попробуйте клип покороче."
+    ),
+    "upload_uncertain": (
+        "Telegram не подтвердил доставку. Проверьте, появился ли клип в этом чате."
     ),
     "cut_cancelled": "✂️ Отменено — ничего не отправлено.",
     "full_episode_link": "Полный выпуск",

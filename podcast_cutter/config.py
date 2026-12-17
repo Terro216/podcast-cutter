@@ -12,6 +12,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -165,6 +166,10 @@ class Settings:
     media_proxy: str = ""
     #: Independent proxy for Telegram polling and sending. Empty means direct.
     telegram_proxy: str = ""
+    # Select a known origin for both PTB pools, including file downloads.
+    # Keeping the CONNECT address allows a cloud rollback with one setting.
+    telegram_api_profile: str = "cloud"
+    telegram_api_origin: str = field(default="", repr=False)
     #: See :data:`PROXY_MODES`.
     media_proxy_mode: str = PROXY_MODE_FALLBACK
     media_proxy_probe_url: str = DEFAULT_PROXY_PROBE_URL
@@ -231,7 +236,17 @@ class Settings:
     def is_podcast_blocked(self, feed_id: str | None) -> bool:
         return bool(feed_id) and str(feed_id) in self.podcast_blocklist
 
+    @property
+    def telegram_origin(self) -> str:
+        if self.telegram_api_profile == "private":
+            return self.telegram_api_origin.removesuffix("/")
+        return "https://api.telegram.org"
+
     def __post_init__(self) -> None:
+        if self.telegram_api_profile not in ("cloud", "private"):
+            raise ConfigError("TELEGRAM_API_PROFILE must be cloud or private.")
+        if self.telegram_api_profile == "private":
+            _check_telegram_origin(self.telegram_api_origin)
         if self.max_cut_seconds <= 0:
             raise ConfigError("MAX_CUT_SECONDS must be positive.")
         if self.max_source_seconds <= 0:
@@ -287,6 +302,28 @@ class Settings:
             raise ConfigError("media_proxy_cooldown cannot be negative.")
         if self.media_proxy_connect_timeout <= 0:
             raise ConfigError("media_proxy_connect_timeout must be positive.")
+
+
+def _check_telegram_origin(value: str) -> None:
+    """Only an operator-selected HTTP(S) origin may receive the bot token."""
+    try:
+        parts = urlsplit(value)
+        valid = (
+            re.fullmatch(
+                r"https?://(?:[a-zA-Z0-9._-]+|\[[0-9a-fA-F:]+\])(?::[0-9]+)?/?",
+                value,
+            )
+            and parts.hostname
+            and parts.hostname.rstrip(".") not in ("", "api.telegram.org")
+            and parts.port != 0
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        # Never echo the input. A malformed URL might contain credentials.
+        raise ConfigError(
+            "TELEGRAM_API_ORIGIN must be the private server's HTTP(S) origin."
+        )
 
 
 def _env(name: str) -> str:
@@ -440,6 +477,8 @@ def load_settings() -> Settings:
         speechkit_api_key=_env("SPEECHKIT_API_KEY"),
         speechkit_folder_id=_env("SPEECHKIT_FOLDER_ID"),
         telegram_proxy=_env("TELEGRAM_PROXY").rstrip("/"),
+        telegram_api_profile=_env("TELEGRAM_API_PROFILE") or "cloud",
+        telegram_api_origin=_env("TELEGRAM_API_ORIGIN"),
         media_proxy=_env("MEDIA_PROXY").rstrip("/"),
         media_proxy_mode=(
             _env("MEDIA_PROXY_MODE") or Settings.media_proxy_mode

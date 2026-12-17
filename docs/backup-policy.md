@@ -16,6 +16,9 @@ configuration, including that key, is stored inside the encrypted snapshot.
   matching remote in `BACKUP_RCLONE_DIR/rclone.conf`.
 - Choose a private `BACKUP_STAGE` outside the checkout. Restrict access to
   the staging directory and the repository credentials.
+- Optional backup settings can go in the ignored file
+  `deploy/private-local/backup.defaults`. Its values override `.env` for the
+  backup service. Keep required credentials in `.env` for the wrapper scripts.
 - `BACKUP_HOST` selects a stable snapshot label for backup, retention and
   restore. Use the existing label if you already have snapshots.
 - Adjust `BACKUP_KEEP_DAILY` and `BACKUP_KEEP_WEEKLY` to suit your policy.

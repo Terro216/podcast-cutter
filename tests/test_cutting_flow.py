@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from telegram.error import TimedOut
 
 from conftest import FakeInlineUpdate, FakeUpdate, make_episode
 from podcast_cutter import handlers as handlers_mod
@@ -74,6 +75,28 @@ def stub_render(monkeypatch, *, size=2048, record=None):
 
 
 class TestDelivery:
+    async def test_timeout_and_redelivered_button_do_not_send_a_second_clip(
+        self, bot, context, ready, monkeypatch
+    ):
+        stub_cut(monkeypatch)
+        update = FakeUpdate(callback=kb.ACTION_CUT)
+        calls = 0
+
+        async def unknown(**kwargs):
+            nonlocal calls
+            calls += 1
+            raise TimedOut()
+
+        monkeypatch.setattr(update.effective_message, "reply_audio", unknown)
+        await bot.on_callback(update, context)
+        rows = await bot.store._run("SELECT outcome FROM events WHERE action='cut'")
+        assert [row["outcome"] for row in rows] == ["upload_uncertain"]
+        bot.store.close()
+        bot.store.connect()
+        update.update_id += 375
+        await bot.on_callback(update, context)
+        assert calls == 1
+
     async def test_sends_an_audio_file_by_default(
         self, bot, context, ready, monkeypatch
     ):

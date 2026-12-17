@@ -30,11 +30,12 @@ from telegram import (
     Update,
 )
 from telegram.constants import ChatAction
-from telegram.error import BadRequest, TelegramError
+from telegram.error import BadRequest, NetworkError, TelegramError
 from telegram.ext import ContextTypes
 
 from . import keyboards as kb
 from . import screens, video
+from .acceptance import verify_owner_audio
 from .api import Episode, PodcastIndexClient
 from .audio import Interval, cut_episode, parse_moment_or_range
 from .config import Settings
@@ -1472,12 +1473,15 @@ class PodcastCutterBot:
             return
 
         # --- cutting ------------------------------------------------------
-        if data in (kb.ACTION_CUT, kb.ACTION_RETRY):
-            await self._start_cut(update, session)
-            return
-
-        if data == kb.ACTION_DEMO:
-            await self._start_demo(update, session)
+        if data in (kb.ACTION_CUT, kb.ACTION_RETRY, kb.ACTION_DEMO):
+            if self.store is not None and not await self.store.claim_clip_callback(
+                update.callback_query.id, update.effective_user.id
+            ):
+                return
+            if data == kb.ACTION_DEMO:
+                await self._start_demo(update, session)
+            else:
+                await self._start_cut(update, session)
             return
 
         if prefix == kb.SHIFT_PREFIX:
@@ -1845,7 +1849,7 @@ class PodcastCutterBot:
                     with contextlib.suppress(TelegramError):
                         await chat.send_action(self._upload_action(session, interval))
 
-                await self._deliver(
+                sent = await self._deliver(
                     message, session, episode, interval, result
                 )
 
@@ -1863,6 +1867,12 @@ class PodcastCutterBot:
                     # one query and the action vocabulary stays as it was.
                     details.append("route=proxy")
                 detail = " ".join(details) or None
+                try:
+                    await verify_owner_audio(
+                        self.settings, update, sent, result, interval
+                    )
+                except OSError:
+                    logger.warning("Could not save the audio verification receipt")
 
             except asyncio.CancelledError:
                 # /cancel while cutting. audio._run has already killed the
@@ -1881,11 +1891,8 @@ class PodcastCutterBot:
                     screens.failure(exc.user_message(lang), lang)
                 )
             except TelegramError as exc:
-                logger.exception("Failed to deliver the cut: %s", exc)
-                outcome, detail = "upload_rejected", str(exc)
-                await status.show(
-                    screens.failure(t(lang, "upload_rejected"), lang)
-                )
+                outcome = await self._upload_failure(status, exc, lang)
+                detail = type(exc).__name__
             except Exception as exc:
                 logger.exception("Unexpected failure while cutting %s", episode.id)
                 outcome, detail = "crash", f"{type(exc).__name__}: {exc}"
@@ -2145,11 +2152,8 @@ class PodcastCutterBot:
                     screens.failure(exc.user_message(lang), lang)
                 )
             except TelegramError as exc:
-                logger.exception("Failed to deliver the demo: %s", exc)
-                outcome, detail = "upload_rejected", str(exc)
-                await status.show(
-                    screens.failure(t(lang, "upload_rejected"), lang)
-                )
+                outcome = await self._upload_failure(status, exc, lang)
+                detail = type(exc).__name__
             except Exception as exc:
                 logger.exception(
                     "Unexpected failure in the demo for %s", episode.id
@@ -2172,6 +2176,16 @@ class PodcastCutterBot:
                     ms=int((time.monotonic() - started) * 1000),
                     detail=detail,
                 )
+
+    @staticmethod
+    async def _upload_failure(
+        status: StatusEditor, exc: TelegramError, lang: str
+    ) -> str:
+        if isinstance(exc, NetworkError) and not isinstance(exc, BadRequest):
+            await status.show(View(t(lang, "upload_uncertain"), kb.main_menu(lang)))
+            return "upload_uncertain"
+        await status.show(screens.failure(t(lang, "upload_rejected"), lang))
+        return "upload_rejected"
 
     def _ensure_work_dir(self) -> Path:
         self.settings.work_dir.mkdir(parents=True, exist_ok=True)
@@ -2323,7 +2337,7 @@ class PodcastCutterBot:
         episode: Episode,
         interval: Interval,
         result,
-    ) -> None:
+    ) -> Message:
         caption = self._clip_caption(episode, interval, session.language)
         timeouts = {
             "read_timeout": self.settings.upload_timeout,
@@ -2335,14 +2349,14 @@ class PodcastCutterBot:
             if session.send_as == FORMAT_NOTE:
                 # sendVideoNote has no caption parameter at all, so the
                 # attribution lives on the result screen that follows.
-                await message.reply_video_note(
+                return await message.reply_video_note(
                     video_note=handle,
                     duration=interval.duration,
                     length=video.NOTE_SIZE,
                     **timeouts,
                 )
             elif session.send_as == FORMAT_VIDEO:
-                await message.reply_video(
+                return await message.reply_video(
                     video=handle,
                     duration=interval.duration,
                     width=video.NOTE_SIZE,
@@ -2359,7 +2373,7 @@ class PodcastCutterBot:
                     **timeouts,
                 )
             elif session.as_voice:
-                await message.reply_voice(
+                return await message.reply_voice(
                     voice=handle,
                     duration=interval.duration,
                     caption=caption,
@@ -2367,7 +2381,7 @@ class PodcastCutterBot:
                     **timeouts,
                 )
             else:
-                await message.reply_audio(
+                return await message.reply_audio(
                     audio=handle,
                     filename=safe_filename(
                         episode.feed_title,
