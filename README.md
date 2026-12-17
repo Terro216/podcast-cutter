@@ -57,7 +57,9 @@ forms (`1h30m`). Ranges may be separated by `-`, `–`, `..` or `to`.
 ## Requirements
 
 - Python 3.10+
-- FFmpeg 7.1 or later with HTTP `-max_redirects` support and both `ffmpeg` and `ffprobe` on `PATH`
+- `ffmpeg` and `ffprobe` on `PATH`, both with the HTTP `-max_redirects` option
+  (for example, Debian 13’s FFmpeg 7.1.5). Verify with
+  `ffmpeg -hide_banner -h protocol=http` and `ffprobe -hide_banner -h protocol=http`.
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
 - Podcast Index API credentials: https://api.podcastindex.org/signup
 

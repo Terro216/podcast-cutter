@@ -16,14 +16,15 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
+  secrets-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
         with:
           # Gitleaks must see the history, not only the synthetic checkout tip.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Secret scan (full history)
         run: |
@@ -32,21 +33,27 @@ jobs:
             ghcr.io/gitleaks/gitleaks@sha256:aa036a2f4bdfe3cc3c55fa4326308efabb4a6be498c883c864fd1d0d5585438a \
             git --redact=100 --no-banner /repo
 
+  test:
+    needs: secrets-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    steps:
       - name: Install FFmpeg and verify HTTP redirect support
-        # The integration tests need both programs and the HTTP option
-        # used to prevent unvalidated redirects in media inputs.
+        # Some builds (including 8.0.1) lack this option even though
+        # Debian's patched 7.1 series has it. Check the actual binaries.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -h protocol=http | grep -w -- '-max_redirects'
+          apt-get update
+          apt-get install -y --no-install-recommends git ffmpeg fonts-dejavu-core
+          for tool in ffmpeg ffprobe; do
+            "$tool" -version
+            "$tool" -hide_banner -h protocol=http | grep -w -- '-max_redirects'
+          done
 
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v6
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: poetry.lock
+          persist-credentials: false
 
       - name: Install Poetry
         run: python -m pip install poetry==1.8.3
