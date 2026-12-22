@@ -194,8 +194,8 @@ class TestRetention:
         job_id = await store.enqueue_asr_job(make_episode("42"), 7, 70)
         await store.finish_asr_jobs([job_id], "done", "ok")
         store._execute(
-            "UPDATE asr_jobs SET finished_at = ? WHERE id = ?",
-            (time.time() - 25 * 3600, job_id),
+            "UPDATE asr_jobs SET at = ?, finished_at = ? WHERE id = ?",
+            (time.time() - 26 * 3600, time.time() - 25 * 3600, job_id),
         )
 
         assert await store.purge_asr_jobs_hours(24) == 1

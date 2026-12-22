@@ -657,12 +657,19 @@ class PodcastCutterBot:
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
         session = await self.session_for(update, context)
+
+        def period(value: int, unit: str) -> str:
+            if not value:
+                return t(session.language, "expiry_off")
+            return t(session.language, unit, value=value)
+
         await update.effective_message.reply_text(
             t(
                 session.language,
                 "privacy_text",
-                asr_hours=self.settings.asr_job_retention_hours,
-                user_days=self.settings.user_data_retention_days,
+                asr=period(self.settings.asr_job_retention_hours, "expiry_hours"),
+                journal=period(self.settings.log_retention_days, "expiry_days"),
+                profile=period(self.settings.user_data_retention_days, "expiry_days"),
                 url=self.privacy_url,
             ),
             parse_mode="HTML",
@@ -679,7 +686,7 @@ class PodcastCutterBot:
         else:
             data = await self.store.user_data(user_id)
             profile = data["profile"] or {}
-            if not profile and not data["recents"] and not data["events"]:
+            if not any(data.values()):
                 text = t(session.language, "mydata_empty")
             else:
                 text = t(

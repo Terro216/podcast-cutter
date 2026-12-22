@@ -146,13 +146,13 @@ class Settings:
     #: Empty remains available to directly constructed disposable test stores;
     #: load_settings() requires DATABASE_KEY for a real process.
     database_key: str = ""
-    #: Journal rows older than this are deleted at startup. 0 keeps everything.
+    #: Checked at startup and periodically. Zero disables each policy separately.
     log_retention_days: int = 90
     #: Terminal queue rows still contain Telegram and chat ids but serve no
     #: delivery purpose. Keep a short diagnostic window, independently of the
-    #: longer anonymous/product journal.
+    #: longer user-linked journal.
     asr_job_retention_hours: int = 24
-    #: Stored language, acceptance and recents for inactive users.
+    #: Profile updates and individual recent episodes have separate clocks.
     user_data_retention_days: int = 365
     #: Rotating log file size and count, alongside stdout.
     log_file_bytes: int = 10 * 1024 * 1024
@@ -167,7 +167,7 @@ class Settings:
     #: Independent proxy for Telegram polling and sending. Empty means direct.
     telegram_proxy: str = ""
     # Select a known origin for both PTB pools, including file downloads.
-    # Keeping the CONNECT address allows a cloud rollback with one setting.
+    # Keep the optional cloud CONNECT address unused in the private profile.
     telegram_api_profile: str = "cloud"
     telegram_api_origin: str = field(default="", repr=False)
     #: See :data:`PROXY_MODES`.
@@ -241,6 +241,16 @@ class Settings:
         if self.telegram_api_profile == "private":
             return self.telegram_api_origin.removesuffix("/")
         return "https://api.telegram.org"
+
+    @property
+    def retention_seconds(self) -> dict[str, int]:
+        """The same windows drive scheduled expiry and operator previews."""
+        return {
+            "events": self.log_retention_days * 86400,
+            "asr_jobs": self.asr_job_retention_hours * 3600,
+            "recents": self.user_data_retention_days * 86400,
+            "users": self.user_data_retention_days * 86400,
+        }
 
     def __post_init__(self) -> None:
         if self.telegram_api_profile not in ("cloud", "private"):

@@ -39,7 +39,7 @@ from .i18n import DEFAULT_LANGUAGE, LANGUAGES, bot_commands, t
 from .indexer import Indexer
 from .polling import POLLING_STALL_SECONDS, PollingRequest, TelegramRequest
 from .states import Screen
-from .store import Event, Store
+from .store import RETENTION_BATCH, Event, Store
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +153,8 @@ async def _report_media_proxy(
 #: missed beats before declaring the container unhealthy — see
 #: docker-compose.yml — so this is comfortably shorter than that window.
 HEARTBEAT_INTERVAL = 60
+RETENTION_FIRST = 60
+RETENTION_INTERVAL = 5 * 60
 
 
 def _touch_heartbeat(settings: Settings) -> None:
@@ -188,20 +190,48 @@ async def _heartbeat_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     _touch_heartbeat(application.bot_data["settings"])
 
 
+async def _run_retention(application: Application, source: str) -> None:
+    store: Store = application.bot_data["store"]
+    settings: Settings = application.bot_data["settings"]
+    now = time.time()
+    started = time.monotonic()
+    counts = {}
+    for table, ttl in settings.retention_seconds.items():
+        if not ttl:
+            continue
+        try:
+            counts[table] = await store.expire(table, ttl, now)
+        except Exception as exc:
+            # Do not let PTB dispatch maintenance failures to the user-facing
+            # error handler. Never log SQL, bound values or exception text.
+            logger.error(
+                "Retention %s table=%s failed=%s, retry next pass",
+                source, table, type(exc).__name__,
+            )
+    full = RETENTION_BATCH in counts.values()
+    log = logger.warning if full else logger.info
+    log(
+        "Retention %s removed=%s full_batch=%s duration_ms=%d",
+        source, counts, full, (time.monotonic() - started) * 1000,
+    )
+
+
+async def _retention_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _run_retention(context.application, "scheduled")
+
+
 async def _on_startup(application: Application) -> None:
     bot: PodcastCutterBot = application.bot_data["bot"]
     store: Store = application.bot_data["store"]
     settings: Settings = application.bot_data["settings"]
 
-    purged = await store.purge(settings.log_retention_days)
-    if purged:
-        logger.info(
-            "Purged %d journal rows older than %d days",
-            purged,
-            settings.log_retention_days,
-        )
-    await store.purge_asr_jobs_hours(settings.asr_job_retention_hours)
-    await store.purge_inactive_user_data(settings.user_data_retention_days)
+    retention_enabled = any(settings.retention_seconds.values())
+    if retention_enabled:
+        await _run_retention(application, "startup")
+    else:
+        logger.info("Automatic retention disabled")
+
+    # Takedowns are independent of age-based maintenance.
     removed_transcripts = await store.delete_transcripts_for_feeds(
         settings.podcast_blocklist
     )
@@ -280,8 +310,21 @@ async def _on_startup(application: Application) -> None:
             first=HEARTBEAT_INTERVAL,
             name="heartbeat",
         )
+        if retention_enabled:
+            try:
+                application.job_queue.run_repeating(
+                    _retention_job,
+                    interval=RETENTION_INTERVAL,
+                    first=RETENTION_FIRST,
+                    name="retention",
+                    job_kwargs={"max_instances": 1, "coalesce": True},
+                )
+            except Exception as exc:
+                logger.error("Retention scheduling failed=%s", type(exc).__name__)
     else:
         logger.warning("No job queue available; liveness heartbeat is disabled")
+        if retention_enabled:
+            logger.error("Retention scheduler unavailable, startup pass only")
 
     logger.info("Bot started as @%s", bot.bot_username or "unknown")
 

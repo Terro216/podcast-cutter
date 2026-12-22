@@ -50,6 +50,59 @@ logger = logging.getLogger(__name__)
 #: Bumped when the schema changes; see ``_migrate``.
 SCHEMA_VERSION = 5
 
+# A single pass is bounded even after a long outage. Use only these fixed
+# table names and predicates for both the preview and the actual deletion.
+RETENTION_BATCH = 128
+_PAST = "typeof(at) IN ('integer', 'real') AND at > 0 AND at < ?"
+_EXPIRED = {
+    "events": _PAST,
+    "asr_jobs": """
+        state IN ('done', 'failed', 'abandoned')
+        AND typeof(finished_at) IN ('integer', 'real')
+        AND finished_at > 0 AND finished_at < ?
+        AND typeof(at) IN ('integer', 'real') AND at > 0 AND at <= finished_at
+        AND (started_at IS NULL OR started_at BETWEEN at AND finished_at)
+    """,
+    "recents": _PAST,
+    # Resumed jobs use the profile language to notify their waiting user.
+    "users": _PAST + """
+        AND user_id NOT IN (
+            SELECT user_id FROM asr_jobs WHERE state IN ('queued', 'running')
+        )
+    """,
+}
+
+
+def expired_count(connection: sqlite3.Connection, table: str, cutoff: float) -> int:
+    """Count eligible rows on an already keyed, read-only operator connection."""
+    where = _EXPIRED[table]
+    return connection.execute(
+        f"SELECT count(*) FROM {table} WHERE {where}", (cutoff,)
+    ).fetchone()[0]
+
+
+def _delete_expired_batch(
+    connection: sqlite3.Connection, table: str, cutoff: float
+) -> int:
+    where = _EXPIRED[table]
+    # Finish the scan as a WAL reader before taking the writer lock. Recheck
+    # eligibility in the DELETE itself, including any intervening refresh or
+    # queue transition. No RETURNING buffer proportional to the backlog.
+    ids = connection.execute(
+        f"SELECT rowid FROM {table} WHERE {where} LIMIT ?",
+        (cutoff, RETENTION_BATCH),
+    ).fetchall()
+    if not ids:
+        return 0
+    placeholders = ",".join("?" for _ in ids)
+    with connection:
+        cursor = connection.execute(
+            f"DELETE FROM {table} WHERE rowid IN ({placeholders}) AND {where}",
+            (*[row[0] for row in ids], cutoff),
+        )
+        return cursor.rowcount
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -593,23 +646,28 @@ class Store:
             # Statistics are never worth failing a user's request over.
             logger.exception("Could not record event %s", event.action)
 
-    async def purge(self, older_than_days: int) -> int:
-        """Drop journal rows past the retention window. 0 disables purging."""
-        if older_than_days <= 0:
+    def _expire(self, table: str, cutoff: float) -> int:
+        # A separate, short-lived WAL connection keeps scans and busy waits
+        # off the handler lock. Never create a database or run migrations here.
+        if self._connection is None:
+            raise RuntimeError("Store is not connected")
+        uri = self.path.resolve().as_uri() + "?mode=rw"
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.1)) as db:
+            if self.key:
+                key_connection(db, self.key)
+            db.execute("PRAGMA temp_store=MEMORY")
+            db.execute("PRAGMA foreign_keys=ON")
+            return _delete_expired_batch(db, table, cutoff)
+
+    async def expire(self, table: str, ttl_seconds: int, now: float) -> int:
+        """One short transaction at most. A cancelled pass can be rerun safely."""
+        if ttl_seconds <= 0:
             return 0
-        cutoff = time.time() - older_than_days * 86400
-        try:
-            rows = await self._run(
-                "DELETE FROM events WHERE at < ? RETURNING id", (cutoff,)
-            )
-        except (sqlite3.OperationalError, stdlib_sqlite3.OperationalError):
-            # RETURNING needs SQLite 3.35; fall back to counting first.
-            counted = await self._run(
-                "SELECT count(*) AS n FROM events WHERE at < ?", (cutoff,)
-            )
-            await self._run("DELETE FROM events WHERE at < ?", (cutoff,))
-            return int(counted[0]["n"])
-        return len(rows)
+        return await asyncio.to_thread(self._expire, table, now - ttl_seconds)
+
+    async def purge(self, older_than_days: int) -> int:
+        """Expire one journal batch."""
+        return await self.expire("events", older_than_days * 86400, time.time())
 
     # ------------------------------------------------------------------
     # Transcripts
@@ -1185,28 +1243,12 @@ class Store:
         return [_as_job(row) for row in rows]
 
     async def purge_asr_jobs(self, older_than_days: int) -> int:
-        """Drop finished queue rows. Shares the journal's retention window."""
-        if older_than_days <= 0:
-            return 0
-        cutoff = time.time() - older_than_days * 86400
-        rows = await self._run(
-            "DELETE FROM asr_jobs WHERE state NOT IN ('queued', 'running') "
-            "AND at < ? RETURNING id",
-            (cutoff,),
-        )
-        return len(rows)
+        """Legacy caller, with the same completion clock as hourly expiry."""
+        return await self.purge_asr_jobs_hours(older_than_days * 24)
 
     async def purge_asr_jobs_hours(self, older_than_hours: int) -> int:
-        """Drop terminal queue rows after their short diagnostic window."""
-        if older_than_hours <= 0:
-            return 0
-        cutoff = time.time() - older_than_hours * 3600
-        rows = await self._run(
-            "DELETE FROM asr_jobs WHERE state NOT IN ('queued', 'running') "
-            "AND finished_at < ? RETURNING id",
-            (cutoff,),
-        )
-        return len(rows)
+        """Expire one batch of terminal queue rows after completion."""
+        return await self.expire("asr_jobs", older_than_hours * 3600, time.time())
 
     # ------------------------------------------------------------------
     # Users
@@ -1382,17 +1424,11 @@ class Store:
         return removed
 
     async def purge_inactive_user_data(self, older_than_days: int) -> int:
-        """Expire profiles and recents for users inactive past the policy."""
-        if older_than_days <= 0:
-            return 0
-        cutoff = time.time() - older_than_days * 86400
-        recents = await self._run(
-            "DELETE FROM recents WHERE at < ? RETURNING 1", (cutoff,)
-        )
-        users = await self._run(
-            "DELETE FROM users WHERE at < ? RETURNING 1", (cutoff,)
-        )
-        return len(recents) + len(users)
+        """Each recent and profile has its own last-update timestamp."""
+        now = time.time()
+        ttl = older_than_days * 86400
+        recents = await self.expire("recents", ttl, now)
+        return recents + await self.expire("users", ttl, now)
 
     # ------------------------------------------------------------------
     # Aggregates

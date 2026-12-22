@@ -91,9 +91,9 @@ Copy `.env.example` to `.env` and fill in the required values below.
 | `RATE_ASR_PER_DAY`    | no       | Per-user first transcriptions per day (10); 0 = off |
 | `WORK_DIR`            | no       | Scratch space for in-flight cuts         |
 | `DATA_DIR`            | no       | Database and log files (`/data` in Docker)|
-| `LOG_RETENTION_DAYS`  | no       | Journal retention, 0 keeps everything (90)|
-| `ASR_JOB_RETENTION_HOURS` | no   | Finished queue-row retention (24)         |
-| `USER_DATA_RETENTION_DAYS` | no  | Inactive profile/recents retention (365)  |
+| `LOG_RETENTION_DAYS`  | no       | Journal days since each event (90) |
+| `ASR_JOB_RETENTION_HOURS` | no   | Hours since ASR completion (24) |
+| `USER_DATA_RETENTION_DAYS` | no  | Days since profile update or episode opening (365) |
 | `ADMIN_IDS`           | no       | Telegram ids allowed to run `/stats`     |
 | `TELEGRAM_API_PROFILE` | no       | `cloud` (default) or `private` |
 | `TELEGRAM_API_ORIGIN` | private only | Trusted HTTP(S) origin for a self-hosted Bot API |
@@ -152,8 +152,9 @@ import os
 from sqlcipher3 import dbapi2 as sqlite3
 from podcast_cutter.database import key_connection
 
-connection = sqlite3.connect("/data/podcast_cutter.db")
+connection = sqlite3.connect("file:/data/podcast_cutter.db?mode=ro", uri=True)
 key_connection(connection, os.environ["DATABASE_KEY"])
+connection.execute("PRAGMA query_only=ON")
 print(connection.execute(
     "SELECT outcome, count(*) FROM events "
     "WHERE action='cut' GROUP BY outcome"
@@ -166,12 +167,31 @@ PY
 `docker compose up --build` creates a new container and the old json log goes
 with it. Anything you want to keep has to be under `/data`.
 
-Rows older than `LOG_RETENTION_DAYS` are deleted at startup. The journal stores
-real Telegram user ids alongside action outcomes and episode metadata, but not
-raw podcast/person/transcript search phrases. Pick a retention window you are
-comfortable with; `0` disables automatic expiry and is not recommended for a
-public bot. Finished ASR delivery rows and inactive profile data have the
-separate, shorter controls listed above.
+### Automatic data expiry
+
+The bot checks SQLCipher at startup, one minute after the PTB JobQueue starts
+and every five minutes thereafter. Each setting accepts `0` to disable its own
+age check. Negative values fail configuration validation. Use the published
+policy when operating the public bot.
+
+| Rows | When the clock starts | What stays |
+| --- | --- | --- |
+| Journal, including callback fingerprints | Event time | Rows at or inside the window |
+| ASR delivery requests | Completion of `done`, `failed` or `abandoned` | Pending work, unknown states and missing or inconsistent times |
+| Profile | Language selection or Terms acceptance | Profiles still needed by queued or running ASR |
+| Recent episodes | Last opening of each episode | Newer entries, even if the profile expires |
+
+A day is 86,400 seconds. A row exactly at the cutoff stays until a later
+pass. Each pass removes at most 128 rows per table. A busy database, backlog
+or downtime can delay removal. Look for `Retention startup` and
+`Retention scheduled` in the logs. A full batch or a failed table deserves
+follow-up if it recurs. Successful polling alone cannot confirm expiry.
+
+The journal contains Telegram IDs, outcomes and episode metadata. Raw search
+phrases stay out of it. File and container logs rotate by size. Shared
+transcripts, search indexes, the separate Telegram delivery queue, temporary
+media and backup rotation have their own lifecycles. The ten-episode limit,
+explicit user deletion and publisher blocks remain independent.
 
 ## Public-use and data controls
 
@@ -434,8 +454,8 @@ waiting jobs used to be discarded with the process, which threw away the most
 expensive thing the bot does in the operation it performs most often. On the
 way back up, anything left mid-flight is picked up from the front of the line.
 
-What a restart cannot restore is the screen. Sessions are a two-minute working
-set and are deliberately not persisted, so a job that outlives the request that
+What a restart cannot restore is the screen. Sessions live in memory and reset
+on next use after 20 idle minutes. A job that outlives the request that
 made it finishes the transcript and says so in the chat, with a link back into
 the episode — where the search is now instant. An episode that fails twice in a
 row is given up on rather than retried forever, so one bad episode cannot turn
@@ -475,6 +495,9 @@ or `off` to disable it. Podcast Index settings are independent.
 
 In the default cloud profile, `TELEGRAM_PROXY` applies to polling, sending
 and file downloads. The private profile uses the configured origin directly.
+Provide only the trusted scheme, host and optional port in
+`TELEGRAM_API_ORIGIN`. The client adds the method and download prefixes.
+Keep the private Compose overlay and client network on every app update.
 Changing servers requires a planned handover of the bot session.
 
 See [configuration examples](deploy/README.md).

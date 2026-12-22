@@ -9,6 +9,8 @@
 venv
 __pycache__
 *.pyc
+**/__pycache__
+**/*.py[co]
 .pytest_cache
 .ruff_cache
 tests

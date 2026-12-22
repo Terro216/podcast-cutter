@@ -118,14 +118,21 @@ _EN = {
         "is and is not endorsed by Podcast Index or podcast publishers.\n\n"
         "Full terms: <a href=\"{url}\">{url}</a>"
     ),
+    "expiry_off": "automatic expiry off",
+    "expiry_hours": "{value} h",
+    "expiry_days": "{value} d",
     "privacy_text": (
         "🔐 <b>Privacy</b>\n\n"
-        "Stored: Telegram user id, chosen language, Terms acceptance, recent "
-        "episodes and limited operational events. A chat id and episode URL "
-        "are kept while a transcription job is pending; terminal job rows "
-        "expire after {asr_hours} hours. Raw search phrases are not written to "
-        "the journal. User profile data expires after {user_days} days of "
-        "inactivity. Use /mydata to inspect it and /delete_me to erase it.\n\n"
+        "The app links these records to your Telegram ID and periodically "
+        "removes expired rows.\n\n"
+        "• Transcription requests with chat ID and episode URL, counted from "
+        "completion — {asr}.\n"
+        "• Journal events, counted from recording — {journal}.\n"
+        "• Language and Terms, counted from the last profile update, and "
+        "each recent episode from its last opening — {profile}.\n\n"
+        "Raw searches stay out of the journal. /mydata shows your app records. "
+        "/delete_me removes them. The separate Telegram delivery queue and "
+        "backup rotation are described in the policy.\n\n"
         "Full policy: <a href=\"{url}\">{url}</a>"
     ),
     "mydata_empty": "I have no durable data linked to your Telegram id.",
@@ -612,14 +619,21 @@ _RU = {
         "предоставляется как есть и не одобрен Podcast Index или авторами.\n\n"
         "Полный текст: <a href=\"{url}\">{url}</a>"
     ),
+    "expiry_off": "автоудаление отключено",
+    "expiry_hours": "{value} ч",
+    "expiry_days": "{value} дн.",
     "privacy_text": (
         "🔐 <b>Конфиденциальность</b>\n\n"
-        "Хранятся Telegram ID, выбранный язык, принятие условий, недавние "
-        "эпизоды и ограниченный журнал работы. Chat ID и URL эпизода хранятся, "
-        "пока выполняется расшифровка; завершённые строки очереди удаляются "
-        "через {asr_hours} ч. Исходные поисковые фразы в журнал не записываются. "
-        "Профиль удаляется после {user_days} дней неактивности. /mydata покажет "
-        "данные, /delete_me удалит их.\n\n"
+        "Бот связывает записи с вашим Telegram ID и периодически удаляет "
+        "те, у которых истёк срок хранения.\n\n"
+        "• Заявки на расшифровку с ID чата и ссылкой на эпизод "
+        "с момента завершения — {asr}.\n"
+        "• События журнала с момента записи — {journal}.\n"
+        "• Язык и принятие условий с обновления профиля, каждый недавний "
+        "эпизод с последнего открытия — {profile}.\n\n"
+        "Тексты запросов в журнал не попадают. /mydata покажет ваши данные "
+        "в базе бота, /delete_me удалит их. Отдельная очередь Telegram "
+        "и сроки хранения копий описаны в политике.\n\n"
         "Политика полностью: <a href=\"{url}\">{url}</a>"
     ),
     "mydata_empty": "У меня нет постоянных данных, связанных с вашим Telegram ID.",

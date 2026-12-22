@@ -1,6 +1,6 @@
 # Podcast Cutter Privacy Policy
 
-Version: 2026-12-12
+Version: 2026-12-20
 
 This Policy describes data processed by the Telegram bot
 `@podcast_cutter_bot`, operated as an independent software project. Privacy
@@ -61,16 +61,24 @@ not submit sensitive search text if this transfer is unacceptable to you.
 
 ## Retention
 
-- terminal transcription-queue rows: up to 24 hours by default;
-- operational journal: up to 90 days by default;
-- language, Terms acceptance and recent episodes: up to 365 days after the
-  profile was last updated by default;
-- temporary audio downloads are removed when the job ends. The separate Bot API
+The application database uses the following default retention periods.
+
+- 24 hours from the end of a transcription request, including a failed one
+- 90 days from each journal event
+- 365 days from the last language selection or Terms acceptance for the
+  profile, and 365 days from the last opening of each recent episode
+
+The application checks for expired rows on startup and every five minutes.
+Removal can take additional passes after downtime, a database error or a
+backlog. Queued and running requests keep the profile needed for delivery.
+Other storage follows separate rules.
+
+- Temporary audio downloads are removed when the job ends. The separate Bot API
   media cache is in memory. Every 15 minutes it removes completed files over
   a day old.
-- transcripts: retained until removed by the Operator, a rights request,
-  policy change or termination of the Service;
-- encrypted backups: deleted through the configured rotation, currently up to
+- The Operator retains transcripts until removal, a rights request,
+  a policy change or termination of the Service.
+- Encrypted backups follow the configured rotation, currently up to
   eight weeks, unless preservation is legally required.
 
 The Operator may configure shorter periods. Active legal, security or abuse
@@ -113,7 +121,7 @@ appropriate, a new Terms version requiring acceptance.
 
 # Политика конфиденциальности Podcast Cutter
 
-Версия: 2026-12-12
+Версия: 2026-12-20
 
 Политика описывает обработку данных независимым программным проектом —
 Telegram-ботом `@podcast_cutter_bot`. Контакт по конфиденциальности и правам:
@@ -175,16 +183,26 @@ Telegram-ботом `@podcast_cutter_bot`. Контакт по конфиден�
 
 ## Сроки хранения
 
-- завершённые строки очереди расшифровки: по умолчанию до 24 часов;
-- служебный журнал: по умолчанию до 90 дней;
-- язык, принятие Условий и недавние эпизоды: по умолчанию до 365 дней после
-  последнего обновления профиля;
-- временное аудио удаляется после завершения задания. Отдельный медиакеш Bot API
+В базе приложения по умолчанию действуют следующие сроки хранения.
+
+- Заявка на расшифровку хранится 24 часа с момента завершения, в том числе
+  при неудаче.
+- Срок хранения события журнала составляет 90 дней с момента записи.
+- Для профиля срок в 365 дней отсчитывается от последнего выбора языка или
+  принятия Условий. Для каждого недавнего эпизода он отсчитывается отдельно
+  от последнего открытия.
+
+Бот проверяет сроки при запуске и затем каждые пять минут. После простоя,
+сбоя базы или накопления записей удаление может занять несколько проходов.
+Пока заявка ждёт очереди или выполняется, профиль сохраняется для доставки
+результата. Для остальных данных действуют отдельные правила.
+
+- Временное аудио удаляется после завершения задания. Отдельный медиакеш Bot API
   находится в памяти. Каждые 15 минут из него удаляются готовые файлы старше суток.
-- расшифровки: до удаления Оператором, по обращению о правах, при изменении
-  политики или прекращении Сервиса;
-- зашифрованные резервные копии: в пределах настроенной ротации, сейчас до
-  восьми недель, если закон не требует сохранить сведения.
+- Оператор удаляет расшифровки по своей инициативе, по обращению о правах,
+  при изменении политики или прекращении Сервиса.
+- Срок хранения зашифрованных резервных копий зависит от ротации и сейчас
+  составляет до восьми недель, если закон не требует сохранить сведения.
 
 Оператор может установить меньшие сроки. Правомерное расследование нарушения
 или инцидента может потребовать ограниченного сохранения.

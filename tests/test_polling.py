@@ -131,7 +131,7 @@ async def test_watchdog_restarts_stuck_polling_but_respects_shutdown(
     [("cloud", ""), ("cloud", "http://proxy.test:3128"), ("private", "http://proxy.test:3128")],
 )
 def test_real_startup_answers_an_update_that_was_waiting_before_restart(
-    tmp_path, monkeypatch, profile, telegram_proxy
+    tmp_path, monkeypatch, profile, telegram_proxy, caplog
 ):
     """Exercise run_polling, startup, the real /help handler and shutdown offline.
 
@@ -151,6 +151,20 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
     }]
     replies = []
     application = None
+    maintenance_ran = asyncio.Event()
+    failed_passes = []
+    original_expire = app.Store.expire
+
+    async def expire(store, table, ttl, now):
+        if table == "events":
+            failed_passes.append(table)
+            if len(failed_passes) == 2:
+                maintenance_ran.set()
+            raise RuntimeError("private diagnostic detail")
+        return await original_expire(store, table, ttl, now)
+
+    monkeypatch.setattr(app.Store, "expire", expire)
+    monkeypatch.setattr(app, "RETENTION_FIRST", 0.02)
 
     async def respond(request):
         expected_host = "api.test" if profile == "private" else "api.telegram.org"
@@ -172,6 +186,11 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
             result = list(pending)
             await asyncio.sleep(0.01)
         elif method == "sendMessage":
+            await asyncio.wait_for(maintenance_ran.wait(), 2)
+            (job,) = application.job_queue.get_jobs_by_name("retention")
+            assert job.job.max_instances == 1
+            assert job.job.coalesce
+            assert job.job.trigger.interval.total_seconds() == 300
             replies.append(params["text"][0])
             result = {
                 "message_id": 11,
@@ -223,8 +242,81 @@ def test_real_startup_answers_an_update_that_was_waiting_before_restart(
             loop.close()
         asyncio.set_event_loop(None)
     assert len(replies) == 1
+    assert len(failed_passes) == 2
+    for source in ("startup", "scheduled"):
+        assert f"Retention {source} table=events failed=RuntimeError" in caplog.text
+    assert "private diagnostic detail" not in caplog.text
     assert settings.polling_heartbeat_path.exists()
     assert not pending
+
+
+@pytest.mark.parametrize("profile", ["cloud", "private"])
+async def test_ptb_poll_upload_and_download_pools(tmp_path, monkeypatch, profile):
+    """Run real PTB serialization against an in-memory HTTP transport."""
+    origin = (
+        "http://api.test:8888" if profile == "private" else "https://api.telegram.org"
+    )
+    calls = []
+
+    def build_client(transport):
+        def respond(request):
+            route = str(request.url)
+            assert route.startswith(origin + "/")
+            # PTB URL-encodes the colon on file downloads. The private
+            # facade compares the decoded URL path, like httpx.URL.path.
+            path = request.url.path
+            calls.append((transport, path, request.extensions["timeout"]))
+            if request.method == "GET":
+                assert b"%3A" in request.url.raw_path
+                assert path == "/file/bot123:fake/music/file.mp3"
+                return httpx.Response(200, content=b"test-media")
+            result = {
+                "getUpdates": [],
+                "sendAudio": {
+                    "message_id": 1, "date": 1, "chat": {"id": 2, "type": "private"},
+                },
+                "getFile": {
+                    "file_id": "test", "file_unique_id": "unique",
+                    "file_path": "music/file.mp3",
+                },
+            }[request.url.path.rsplit("/", 1)[-1]]
+            return httpx.Response(200, json={"ok": True, "result": result})
+
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(respond),
+            timeout=transport._client_kwargs["timeout"],
+        )
+
+    monkeypatch.setattr(HTTPXRequest, "_build_client", build_client)
+    settings = Settings(
+        bot_token="123:fake", api_key="k", api_secret="s", data_dir=tmp_path,
+        telegram_api_profile=profile, telegram_api_origin="http://api.test:8888/",
+        telegram_proxy="http://proxy.test:3128", asr_enabled=False,
+    )
+    application = app.build_application(settings)
+    bot = application.bot
+    poll = application.bot_data["polling_request"]
+    try:
+        async with poll, bot.request:
+            await bot.get_updates(timeout=10)
+            await bot.send_audio(
+                chat_id=2, audio=b"test-media", connect_timeout=60,
+                read_timeout=settings.upload_timeout,
+                write_timeout=settings.upload_timeout,
+            )
+            file = await bot.get_file("test", read_timeout=30)
+            assert await file.download_as_bytearray(read_timeout=30) == b"test-media"
+        assert [transport for transport, _, _ in calls] == [poll] + [bot.request] * 3
+        assert [path for _, path, _ in calls] == [
+            "/bot123:fake/getUpdates", "/bot123:fake/sendAudio",
+            "/bot123:fake/getFile", "/file/bot123:fake/music/file.mp3",
+        ]
+        assert [timeouts["read"] for _, _, timeouts in calls] == [15, 300, 30, 30]
+        assert calls[1][2]["write"] == 300
+        assert calls[1][2]["connect"] == 60
+        assert polling.POLLING_REQUEST_TIMEOUT == 45
+    finally:
+        await app._on_shutdown(application)
 
 
 async def test_redirect_is_sanitized_and_does_not_refresh_health(tmp_path, monkeypatch):

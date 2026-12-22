@@ -29,6 +29,7 @@ def clean_env(monkeypatch):
         "TERMS_VERSION",
         "LEGAL_BASE_URL",
         "LEGAL_CONTACT",
+        "LOG_RETENTION_DAYS",
         "ASR_JOB_RETENTION_HOURS",
         "USER_DATA_RETENTION_DAYS",
     ):
@@ -43,6 +44,24 @@ def with_env(monkeypatch, **overrides):
             monkeypatch.delenv(key, raising=False)
         else:
             monkeypatch.setenv(key, value)
+
+
+@pytest.mark.parametrize(
+    "variable,disabled",
+    [
+        ("LOG_RETENTION_DAYS", {"events"}),
+        ("ASR_JOB_RETENTION_HOURS", {"asr_jobs"}),
+        ("USER_DATA_RETENTION_DAYS", {"users", "recents"}),
+    ],
+)
+def test_retention_settings_are_independent(monkeypatch, variable, disabled):
+    with_env(monkeypatch, **{variable: "0"})
+    windows = load_settings().retention_seconds
+    assert {name for name, ttl in windows.items() if not ttl} == disabled
+    for bad in ("-1", "later"):
+        monkeypatch.setenv(variable, bad)
+        with pytest.raises(ConfigError, match=variable):
+            load_settings()
 
 
 class TestRequiredValues:

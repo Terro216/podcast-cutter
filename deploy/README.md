@@ -24,6 +24,22 @@ ordinary requests use this origin directly, including file downloads.
 The server must serve relative file paths over HTTP. The client does
 not follow redirects or switch servers on failure.
 
+For an app-only update on an existing private server, keep the same session,
+client network, data volume and both Compose files. Check pending updates via
+`getWebhookInfo` and observe the receiver's successful polling marker. A
+second poller can interfere with delivery. Recreate only the bot service
+using an explicit image with `--no-deps --no-build --pull never`. A restart
+alone reuses the old environment. Roll back to the previous private image
+with the same private origin. The application preserves pending updates.
+
+PTB uses separate [polling and ordinary request clients](https://docs.python-telegram-bot.org/en/v22.8/telegram.ext.applicationbuilder.html).
+The method prefix is `/bot` and the file prefix is `/file/bot`. Both clients
+ignore ambient proxies. The regular client also handles file downloads.
+Polling has a 10 s long poll, 15 s HTTP read timeout and 45 s overall limit.
+Clip uploads use 60 s to connect and 300 s for reads and writes. The optional
+operator file check sets 30 s read timeouts for getFile and download.
+Keep the media proxy independent of both clients.
+
 Before switching an existing bot, stop its receiver, check for pending
 updates and follow [Telegram’s migration instructions](https://core.telegram.org/bots/api#logout).
 Run one receiver per token. Changing a setting alone does not migrate a session.

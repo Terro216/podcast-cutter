@@ -43,6 +43,35 @@ class TestAcceptance:
 
 
 class TestUserDataCommands:
+    @pytest.mark.parametrize(
+        "lang,labels,disabled",
+        [
+            ("ru", ("24 ч", "90 дн.", "365 дн."), "автоудаление отключено"),
+            ("en", ("24 h", "90 d", "365 d"), "automatic expiry off"),
+        ],
+    )
+    async def test_privacy_reports_real_windows(
+        self, bot, store, lang, labels, disabled
+    ):
+        await store.set_user_language(1, lang)
+        update = FakeUpdate(text="/privacy")
+        await bot.cmd_privacy(update, FakeContext())
+        assert all(label in update.shown for label in labels)
+        bot.settings = replace(
+            bot.settings, log_retention_days=0, asr_job_retention_hours=0,
+            user_data_retention_days=0,
+        )
+        await bot.cmd_privacy(update, FakeContext())
+        assert update.shown.count(disabled) == 3
+
+    async def test_mydata_includes_only_remaining_asr_row(self, bot, store):
+        await store.enqueue_asr_job(make_episode("42"), 2, 20)
+        update = FakeUpdate(text="/mydata", user_id=2)
+        await bot.cmd_mydata(update, FakeContext())
+        assert "ASR queue rows: 1" in update.shown
+        await bot.cmd_delete_me(update, FakeContext(args=["confirm"]))
+        assert not any((await store.user_data(2)).values())
+
     async def test_mydata_reports_the_persisted_categories(
         self, bot, store
     ):
